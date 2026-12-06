@@ -7,5 +7,5 @@ They are copied unchanged, byte for byte, from repositories of [etalii-adp](http
 
 | File | Repository | Path | Commit | SHA-256 |
 | --- | --- | --- | --- | --- |
-| `gartner-hype-cycle-graph.dis` | etalii.adp | `definitions/diagrams/gartner-hype-cycle-graph.dis` | `350ec4cf01f89cf13b5e14b9af16a7ac066d08fd` | `fab0bbdf6a57db82402214f114e08bafb7a082569f42681ecd44a5442d2683e6` |
-| `gartner-hype-cycle-graph.fbl` | etalii.adp.ide.standalone | `src/diagrams/gartner-hype-cycle-graph/backend/EtAlii.Adp.Diagram.GartnerHypeCycleGraph/gartner-hype-cycle-graph.fbl` | `70ac0263e86a189aee8a8ee690c56e80a8c99aa5` | `69c9f444ddf13e98f62a22b1e7bc86e7b08be2c60629df27f7226681c750b46e` |
+| `gartner-hype-cycle-graph.dis` | etalii.adp | `definitions/diagrams/gartner-hype-cycle-graph.dis` | `838cc53f8fda80243552ceedadb64dfb22081d29` | `60a9be2e742c835a4dadad55d08f0f3b6b87dba72ddb7b03bcee5353735bfb9b` |
+| `gartner-hype-cycle-graph.fbl` | etalii.adp.ide.standalone | `src/diagrams/gartner-hype-cycle-graph/backend/EtAlii.Adp.Diagram.GartnerHypeCycleGraph/gartner-hype-cycle-graph.fbl` | `f4a034960687141ae6633b9607941ac4907b79d8` | `69c9f444ddf13e98f62a22b1e7bc86e7b08be2c60629df27f7226681c750b46e` |
