@@ -1,5 +1,5 @@
 {
-  "$schema": "https://etalii.net/adp/disl/schema/0.2/disl.schema.json#/$defs/Specification",
+  "$schema": "https://akmeon.net/disl/schema/0.2/disl.schema.json#/$defs/Specification",
   "disl": "0.3",
   "language": {
     "id": "net.etalii.adp.gartner.hypecycle-graph",
