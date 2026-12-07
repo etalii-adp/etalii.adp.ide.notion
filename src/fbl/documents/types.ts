@@ -7,7 +7,7 @@ export interface FblDocument {
   readonly bindings: ReadonlyMap<string, FblBinding>;
 }
 
-export type Family = 'yaml' | 'json' | 'xml' | 'lines' | 'blocks';
+export type Family = 'yaml' | 'json' | 'xml' | 'lines' | 'blocks' | 'bullets';
 
 /** One binding (FBL 3): how one format maps to a language's model. */
 export interface FblBinding {
@@ -21,9 +21,13 @@ export interface FblBinding {
   readonly readOnly?: string;
   readonly text: TextDefaults;
   readonly header?: HeaderSettings;
+  /** *(FBL 0.23)* The slot of the body's root that holds the document id (FBL 17.2): a root key, or an attribute of an xml body's root element. */
+  readonly documentId?: DocumentIdSlot;
   readonly comment?: string;
   readonly reportUnmatched: boolean;
   readonly blocks: readonly BlockRule[];
+  /** *(FBL 0.7)* The sections of a `bullets` body (FBL 4.8), each found by its first matching heading. */
+  readonly sections: readonly SectionRule[];
   readonly elements: readonly Rule[];
   readonly relations: readonly Rule[];
   readonly registration: RegistrationSettings;
@@ -66,6 +70,8 @@ export interface BodySettings {
   readonly files: readonly FileRule[];
   readonly ignore: readonly string[];
   readonly settle: number;
+  /** *(FBL 0.22)* `yaml`: `documents` binds every document of the stream as the items of the root; `first`, the default, the first alone. */
+  readonly stream: 'first' | 'documents';
 }
 
 export interface FileRule {
@@ -91,11 +97,21 @@ export interface TextDefaults {
   readonly quote: string;
 }
 
+/** *(FBL 0.23)* Where a body keeps its document id (FBL 17.2). */
+export type DocumentIdSlot = { readonly key: string; readonly attribute?: undefined } | { readonly key?: undefined; readonly attribute: string };
+
 export interface HeaderSettings {
   readonly key?: string;
   readonly value?: JsonNode;
   readonly line?: string;
   readonly required: boolean;
+}
+
+/** A section of a `bullets` body (FBL 0.7 4.8): its name, and the expression its heading's text matches. */
+export interface SectionRule {
+  readonly name: string;
+  readonly heading: string;
+  readonly caseInsensitive: boolean;
 }
 
 export interface BlockRule {
@@ -156,6 +172,8 @@ export interface Slot {
   readonly value?: string;
   readonly word?: string;
   readonly flag: boolean;
+  /** *(FBL 0.7)* bullets: the item's continuation, its lines before its first nested item (FBL 4.8). */
+  readonly continuation?: boolean;
 }
 
 /** An attribute binding (FBL 5.2): a slot with the options that decide reading and writing. */
@@ -220,6 +238,8 @@ export interface InsertSettings {
   readonly emit?: string;
   readonly skeleton?: string;
   readonly when?: string;
+  /** *(FBL 0.10)* The sentences of the refusals the insert causes: `key` for a new member without a key, `duplicate` for one whose key is taken (FBL 0.14 6.2). */
+  readonly refusals?: { readonly key?: string; readonly duplicate?: string; readonly when?: string };
   /**
    * The keys and values every new entry is given as they are (FBL 0.8 6.2), in the constant's member
    * order: a string, a number, a boolean or null; undefined for a member that is none of them, which
@@ -251,6 +271,23 @@ export interface RegistrationSettings {
   readonly resourceCapture?: string;
   readonly legacyLayout?: string;
   readonly legacyIdentities?: string;
+  /** Which point of an element its layout entry is (FBL 0.20 §8.3): its top-left corner, the default, or the point its placement anchor names. */
+  readonly layoutPoint?: 'corner' | 'anchor';
+  /** The blocks the binding declares (FBL 0.7 §8.1), in the order it declares them, which is the order they are written in (§8.4). */
+  readonly blocks: readonly RegistrationBlockDeclaration[];
+}
+
+/**
+ * A block of the registration that a binding declares (FBL 0.7 §8.1, `registration.blocks`): its
+ * name, whether its entries stand where the edit put them (`kept`) or in the ordinal order of their
+ * keys, whether its keys are element ids, which are pruned when stale (FBL 8.5), and whether its
+ * writes are steps of the history (FBL 7.1).
+ */
+export interface RegistrationBlockDeclaration {
+  readonly name: string;
+  readonly kept: boolean;
+  readonly keyedByIds: boolean;
+  readonly inHistory: boolean;
 }
 
 export interface TemplateSettings {
@@ -298,6 +335,7 @@ export function slotText(slot: Slot): string {
   if (slot.group !== undefined) return `group ${slot.group}`;
   if (slot.parent !== undefined) return `parent ${slot.parent}`;
   if (slot.capture !== undefined) return `capture ${slot.capture}`;
+  if (slot.continuation === true) return 'continuation';
   return slot.value !== undefined ? 'value' : 'slot';
 }
 
@@ -310,7 +348,7 @@ export const claimsOf = (claims: Partial<Claims> = {}): Claims => ({
 
 /** A body's settings with every member a document may leave out. */
 export const bodyOf = (body: Partial<BodySettings> = {}): BodySettings => ({
-  isFolder: false, alsoRead: [], recogniseAll: [], recogniseAny: [], recogniseNone: [], files: [], ignore: [], settle: 400, ...body,
+  isFolder: false, alsoRead: [], recogniseAll: [], recogniseAny: [], recogniseNone: [], files: [], ignore: [], settle: 400, stream: 'first', ...body,
 });
 
 /** A binding with every member a document may leave out, for a caller that makes one without a document. */
@@ -320,8 +358,9 @@ export const bindingOf = (binding: Pick<FblBinding, 'name'> & Partial<FblBinding
   text: defaultText,
   reportUnmatched: false,
   blocks: [],
+  sections: [],
   elements: [],
   relations: [],
-  registration: { headers: [], createOnFirstPlacement: false },
+  registration: { headers: [], createOnFirstPlacement: false, blocks: [] },
   ...binding,
 });

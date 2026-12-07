@@ -23,7 +23,14 @@ export type ChangePosition = { readonly index: number } | { readonly after: stri
  * - `place`: places an element on the canvas: an edit of the registration, not of the body (FBL 8.3).
  * - `identify`: stores the id of the element with a natural key in the registration's `identities` (FBL 8.6).
  * - `storeId`: writes an id into an entry of the body that keeps its id in the body and has none
- *   yet: the entry is from then on found by `newId`, and can be named by it.
+ *   yet: the entry is from then on found by `newId`, and can be named by it. With `replace`, the
+ *   entry may hold an id already, which is replaced where it is written: a placeholder, or the id
+ *   of an entry that another holds first (DESL 5.3.4, 5.3.5).
+ * - `setDocumentId` *(FBL 0.23)*: writes the document id into the body's root (FBL 17.2), as load-time
+ *   validation gives a body without one (FBL 17.4).
+ * - `setting` *(FBL 0.7)*: changes the entry `key` of a block the binding declares in the registration
+ *   (FBL 8.1, 8.4, 15.3): `value` sets or adds it, `rename` renames its key, `remove` removes it,
+ *   and `position` places it in a `kept` block, among its entries as they are without it.
  *
  * An attribute's value is a string, a boolean, null, a list of these, or a number: a `bigint` for
  * an integer and a `number` for any other.
@@ -37,4 +44,15 @@ export type ModelChange =
   | { readonly kind: 'remove'; readonly id: string }
   | { readonly kind: 'place'; readonly id: string; readonly x: number; readonly y: number }
   | { readonly kind: 'identify'; readonly key: string; readonly id: string }
-  | { readonly kind: 'storeId'; readonly id: string; readonly newId: string };
+  | { readonly kind: 'storeId'; readonly id: string; readonly newId: string; readonly replace?: true }
+  | { readonly kind: 'setDocumentId'; readonly id: string }
+  /**
+   * *(FBL 0.23, 17.4)* Attributes of an element written past their `readOnly`, as the conversion of a document to
+   * the form that holds links writes them once: its version, its document id. A value already written is left as it is;
+   * one the element has not is written after the attribute `after` names, where it is given.
+   */
+  | { readonly kind: 'migrate'; readonly id: string; readonly attributes: Readonly<Record<string, unknown>>; readonly after?: string }
+  | {
+    readonly kind: 'setting'; readonly block: string; readonly key: string; readonly value?: string;
+    readonly position?: ChangePosition; readonly rename?: string; readonly remove?: boolean;
+  };

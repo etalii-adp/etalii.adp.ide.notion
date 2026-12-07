@@ -9,6 +9,11 @@ import type { Span } from './span';
 export interface FblElement {
   readonly id: string;
   readonly idIsStored: boolean;
+  /**
+   * The id as the entry writes it, where its rule reads one from the entry (FBL 5.3): also for a
+   * later holder of a duplicated id, which is read under an id of its place.
+   */
+  readonly writtenId?: string;
   readonly type: string;
   readonly rule: string;
   readonly isRelation: boolean;
@@ -30,6 +35,9 @@ export interface FblView {
 }
 
 /** What reading a body gives: its elements and relations in document order, and its findings. */
+/** The attribute of its root element by which a persistence plugin reports a body's document id (FBL 0.23, 17.2). */
+export const documentIdAttribute = 'documentId';
+
 export class FblModel {
   constructor(
     readonly elements: readonly FblElement[],
@@ -39,6 +47,8 @@ export class FblModel {
     readonly views: readonly FblView[] = [],
     /** The resources a body holds (FBL 8.2): the values of the binding's resource capture, in document order. */
     readonly resources: readonly string[] = [],
+    /** *(FBL 0.23)* The document id the body holds (FBL 17.2); undefined when it holds none. */
+    readonly documentId?: string,
   ) {}
 
   get nodes(): FblElement[] {
@@ -84,6 +94,12 @@ export interface IdRequest {
    * order: what an id strategy that addresses an element by its position derives from.
    */
   readonly positionInSlot: number;
+  /**
+   * The types of the elements before it of the same parent and slot, in document order, one for
+   * each of its `positionInSlot` places: what a derivation that counts some of its siblings and not
+   * others works from.
+   */
+  readonly earlierTypes?: readonly string[];
 }
 
 /** The caller's settings for reading and writing one body. */
@@ -109,6 +125,18 @@ export interface FblOptions {
    * never rewritten (FBL 7.4). Where no type is given, a value reads as what its family makes of it.
    */
   readonly attributeType?: (elementType: string, attribute: string) => string | undefined;
+  /**
+   * Whether the tool type's specification gives an attribute of an element type `many`, by the two
+   * names. A word slot of such an attribute holds every word of its group that matches, as a list
+   * (FBL 0.7 4.6); without this, it holds the first. A binding does not carry it.
+   */
+  readonly many?: (elementType: string, attribute: string) => boolean;
+  /**
+   * The binding types the tool type's specification maps as unreadable (DESL 5.2): an entry a rule
+   * of such a type takes is an unreadable entry, reported and kept, and nothing nested in it is
+   * looked into (FBL 0.7 4.8, 7.4).
+   */
+  readonly unreadableTypes?: ReadonlySet<string>;
   /**
    * The attributes whose type, in the tool type's specification, is a date or a date-time, each
    * as `rule.attribute`. FBL does not know an attribute's type and section 6.3 needs it: a new
@@ -139,6 +167,8 @@ export interface ResolvedOptions {
   readonly regexSteps: number;
   readonly deriveId?: (request: IdRequest) => string | undefined;
   readonly attributeType?: (elementType: string, attribute: string) => string | undefined;
+  readonly many?: (elementType: string, attribute: string) => boolean;
+  readonly unreadableTypes: ReadonlySet<string>;
   readonly timeAttributes: ReadonlySet<string>;
   readonly reportUnboundKeys: boolean;
   readonly registrationHeaders: ReadonlyMap<string, string>;
@@ -156,6 +186,8 @@ export function resolveOptions(options: FblOptions = {}): ResolvedOptions {
     regexSteps: options.regexSteps ?? defaultRegexSteps,
     deriveId: options.deriveId,
     attributeType: options.attributeType,
+    many: options.many,
+    unreadableTypes: options.unreadableTypes ?? new Set(),
     timeAttributes: options.timeAttributes ?? new Set(),
     reportUnboundKeys: options.reportUnboundKeys === true,
     registrationHeaders: options.registrationHeaders ?? new Map(),

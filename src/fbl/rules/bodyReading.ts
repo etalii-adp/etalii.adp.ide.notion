@@ -1,6 +1,7 @@
 import { scalarText, scalarValue } from '../documents/jsonReader';
 import { allRules, type AttributeBinding, type Family, type FblBinding, type ReferenceBinding, type Slot } from '../documents/types';
 import { CelError, CelException, compileCel, type CelContext, type CelProgram } from '../expressions/cel';
+import { BulletsFamily } from '../families/bullets/bulletsFamily';
 import { JsonFamily } from '../families/json/jsonFamily';
 import { LinesFamily } from '../families/lines/linesFamily';
 import { XmlElement, XmlFamily } from '../families/xml/xmlFamily';
@@ -28,6 +29,7 @@ export function createFamily(text: BodyText, binding: FblBinding, options: Resol
   switch (family) {
     case 'lines': return new LinesFamily(text, binding, options, false);
     case 'blocks': return new LinesFamily(text, binding, options, true);
+    case 'bullets': return new BulletsFamily(text, binding, options);
     case 'yaml': return new YamlFamily(text, binding, options);
     case 'json': return new JsonFamily(text, binding, options);
     case 'xml': return new XmlFamily(text, binding, options);
@@ -112,7 +114,7 @@ export class BodyReading implements Reading {
     if (family.entries.length > options.maxEntries) return this.makeUnreadable(0, messages.tooManyEntries(options.maxEntries));
     const header = binding.header;
     if (header && !family.headerHolds(header)) {
-      const mark = header.key !== undefined ? messages.headerKeyMark(header.key, header.value ? scalarText(header.value) : '') : messages.headerLineMark;
+      const mark = header.key !== undefined ? messages.headerKeyMark(header.key, header.value ? (header.value.kind === 'array' ? header.value.items.map((item) => scalarText(item.value)).join(' or ') : scalarText(header.value)) : '') : messages.headerLineMark;
       if (header.required) return this.makeUnreadable(0, messages.headerRequired(mark));
       family.report(findingCodes.headerMismatch, 'warning', messages.headerMismatch(mark), { start: text.bomLength, end: text.lines[0].contentEnd });
     }
@@ -196,6 +198,8 @@ export class BodyReading implements Reading {
     if (at === '/') {
       // The root also holds the marks a file is known by, and may name its schema.
       if (this.binding.header?.key !== undefined) names.keys.add(this.binding.header.key);
+      // The document id (FBL 0.23, 17.2), which no rule need bind.
+      if (this.binding.documentId?.key !== undefined) names.keys.add(this.binding.documentId.key);
       if (this.binding.claims.marker?.rootKey !== undefined) names.keys.add(this.binding.claims.marker.rootKey);
       names.keys.add('$schema');
     }
@@ -236,6 +240,12 @@ export class BodyReading implements Reading {
             const { value, problem } = this.evaluate(rule.when, candidate);
             if (problem !== undefined) error ??= problem;
             if (value !== true) continue;
+          }
+          if (this.options.unreadableTypes.has(rule.type)) {
+            // The specification maps the rule's type as unreadable (FBL 0.7 4.8, DESL 5.2): the entry
+            // is the rule's, an unreadable entry, and what it holds is not looked into.
+            error = messages.unreadableType;
+            break;
           }
           const element = new ReadElement(rule, candidate, this.text.position(entry.own.start).line);
           const unconverted: Unconverted[] = [];
@@ -334,14 +344,10 @@ export class BodyReading implements Reading {
     };
     const extra = this.family.celExtra(candidate);
     variables[extra.name] = extra.value;
-    // The nearest enclosing entry: as the rule that claimed it reads it, or as it stands.
-    const enclosing = this.family.enclosing(candidate.entry)[0];
-    const claimed = enclosing ? this.byEntry.get(enclosing) : undefined;
-    variables.parent = !enclosing
-      ? null
-      : claimed
-        ? this.parentValue(claimed, () => this.family.celValue(claimed.candidate))
-        : this.parentValue(enclosing, () => this.family.celValue({ entry: enclosing, captures: new Map() }));
+    // The nearest enclosing entry a rule matched, as that rule reads it (FBL 2.4), or null: entries are
+    // claimed in document order, so every enclosing entry has been claimed or passed over already.
+    const claimed = this.family.enclosing(candidate.entry).map((enclosing) => this.byEntry.get(enclosing)).find((element) => element !== undefined);
+    variables.parent = claimed ? this.parentValue(claimed, () => this.family.celValue(claimed.candidate)) : null;
     if (this.ruleContext === 'tree') {
       // The entry's written text and styles (FBL 2.4), made when an expression first asks for them.
       for (const view of ['text', 'style'] as const) {
@@ -379,7 +385,8 @@ export class BodyReading implements Reading {
     const rule = element.rule;
     let mistyped: string | undefined;
     for (const [name, binding] of rule.attributes) {
-      const read = this.readSlot(element.candidate, binding, element);
+      const many = binding.word !== undefined && !binding.flag && this.options.many?.(rule.type, name) === true;
+      const read = this.readSlot(element.candidate, binding, element, many);
       element.slots.set(name, read);
       const type = this.options.attributeType?.(rule.type, name);
       const scalar = read.present && !binding.flag ? this.readScalar(binding, read, type) : undefined;
@@ -388,7 +395,9 @@ export class BodyReading implements Reading {
       let failed = scalar?.unconverted === true;
       let value: unknown = present && scalar ? scalar.value : present ? read.value : null;
       if (present && binding.map && typeof value === 'string') {
-        const mapped = binding.map.find(([wire]) => wire === value);
+        // In a rule with caseInsensitive, a wire value matches a key ignoring the case of ASCII letters (FBL 0.7 5.2).
+        const wire = rule.caseInsensitive ? lowerAscii(value) : value;
+        const mapped = binding.map.find(([key]) => (rule.caseInsensitive ? lowerAscii(key) : key) === wire);
         if (mapped) value = mapped[1];
       }
       if (binding.flag) value = read.present;
@@ -433,8 +442,9 @@ export class BodyReading implements Reading {
     return converted ? { value: converted.value, checked: true } : { unconverted: true };
   }
 
-  readSlot(candidate: Candidate, slot: Slot, element: ReadElement): SlotRead {
-    const read = this.readSlotUnchecked(candidate, slot, element);
+  /** Reads a slot of an element; `many` reads a word slot of an attribute with `many` as its items (FBL 0.7 4.6). */
+  readSlot(candidate: Candidate, slot: Slot, element: ReadElement, many = false): SlotRead {
+    const read = many ? this.family.readMany(candidate, slot) : this.readSlotUnchecked(candidate, slot, element);
     const reason = (slot as Partial<AttributeBinding>).readOnly ?? element.rule.readOnly ?? this.binding.readOnly;
     return reason !== undefined && read.writable ? { ...read, writable: false, reason } : read;
   }
@@ -482,6 +492,7 @@ export class BodyReading implements Reading {
       }
     }
     const positions = new Map<ReadElement | undefined, Map<string | undefined, number>>();
+    const typedPositions = new Map<ReadElement | undefined, Map<string, readonly string[]>>();
     for (const element of this.elements) {
       let slots = positions.get(element.parent);
       if (!slots) {
@@ -491,6 +502,14 @@ export class BodyReading implements Reading {
       const slot = element.parent ? element.rule.parent?.slot : undefined;
       element.positionInSlot = slots.get(slot) ?? 0;
       slots.set(slot, element.positionInSlot + 1);
+      const earlier = `${slot ?? ''}`;
+      let typed = typedPositions.get(element.parent);
+      if (!typed) {
+        typed = new Map();
+        typedPositions.set(element.parent, typed);
+      }
+      element.earlierTypes = typed.get(earlier) ?? [];
+      typed.set(earlier, [...element.earlierTypes, element.rule.type]);
     }
     const nodes = this.elements.filter((element) => !element.isRelation);
     for (const element of nodes) this.assignId(element);
@@ -555,6 +574,7 @@ export class BodyReading implements Reading {
       parentId: element.parent?.id,
       parentSlot: element.parent ? rule.parent?.slot : undefined,
       positionInSlot: element.positionInSlot,
+      earlierTypes: element.earlierTypes,
     }) ?? placeId(element);
   }
 
@@ -617,6 +637,7 @@ export class BodyReading implements Reading {
       this.elements.map((element) => ({
         id: element.id,
         idIsStored: element.idStored,
+        ...(element.rule.id?.from && element.idRead?.present === true ? { writtenId: writtenText(element.idRead) } : {}),
         type: element.rule.type,
         rule: element.rule.name,
         isRelation: element.isRelation,
@@ -632,9 +653,13 @@ export class BodyReading implements Reading {
       this.unreadable !== undefined,
       [...this.views],
       [...this.resources],
+      this.binding.documentId && this.unreadable === undefined ? this.family.documentId(this.binding.documentId) : undefined,
     );
   }
 }
+
+/** CEL's `lowerAscii`: the ASCII capitals lowered, every other character kept. */
+const lowerAscii = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
 const placeId = (element: ReadElement): string => `${element.rule.name}@${element.line}`;
 

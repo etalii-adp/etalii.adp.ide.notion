@@ -1,5 +1,5 @@
 import { scalarText } from '../documents/jsonReader';
-import { slotText, type HeaderSettings, type Rule, type Slot } from '../documents/types';
+import { slotText, type DocumentIdSlot, type HeaderSettings, type Rule, type Slot } from '../documents/types';
 import type { CelMap } from '../expressions/cel';
 import { readFlow } from '../families/yaml/flowReader';
 import { messages } from '../messages';
@@ -133,12 +133,10 @@ export abstract class TreeFamily extends FamilyReader {
     return select(this.root, rule.at).map(({ entry, captures }) => ({ rule, entry, captures }));
   }
 
+  /** The entries around this one, nearest first, the root last: a rule whose `at` is `/` claims the root, as a file of a folder's does (FBL 10.2). */
   override enclosing(entry: Entry): Entry[] {
     const found: Entry[] = [];
-    for (let parent = entry.parent; parent; parent = parent.parent) {
-      if ((parent as TreeEntry).isRoot) break;
-      found.push(parent);
-    }
+    for (let parent = entry.parent; parent; parent = parent.parent) found.push(parent);
     return found;
   }
 
@@ -154,12 +152,20 @@ export abstract class TreeFamily extends FamilyReader {
     return celOf((candidate.entry as TreeEntry).value, view);
   }
 
+  override documentId(slot: DocumentIdSlot): string | undefined {
+    if (slot.key === undefined || this.root?.value.kind !== 'mapping') return undefined;
+    const member = this.root.value.member(slot.key);
+    return member && member.value.kind === 'scalar' && member.value.text !== '' ? member.value.text : undefined;
+  }
+
   headerHolds(header: HeaderSettings): boolean {
     if (header.key === undefined) return true;
     const member = this.root?.value.member(header.key);
     if (!member) return false;
     if (!header.value) return true;
-    return scalarText(header.value) === member.value.text;
+    // FBL 0.23, 5.6: a list accepts any of its values.
+    const accepted = header.value.kind === 'array' ? header.value.items.map((item) => scalarText(item.value)) : [scalarText(header.value)];
+    return accepted.includes(member.value.text);
   }
 
   /** The mapping a slot is read in: the entry's own, or the one `child` reaches from it. */
@@ -180,6 +186,7 @@ export abstract class TreeFamily extends FamilyReader {
       return { value: key, present: true, writable: false, reason: messages.capturedKeyNotFound };
     }
     if (slot.key === undefined) return readOnlyAbsent(messages.entryHasNoSlot(this.familyName, slotText(slot)));
+    if (slot.child === undefined && entry.value.style === 'flowMapping') return readFlowMember(entry.value, slot.key);
     const mapping = this.mapping(entry, slot.child);
     if (!mapping) return absentSlot;
     return readMember(mapping, slot.key);
@@ -187,6 +194,7 @@ export abstract class TreeFamily extends FamilyReader {
 
   readRaw(entry: Entry, name: string): SlotRead {
     const tree = entry as TreeEntry;
+    if (tree.value.style === 'flowMapping') return readFlowMember(tree.value, name);
     return tree.value.kind === 'mapping' ? readMember(tree.value, name) : absentSlot;
   }
 
@@ -212,6 +220,22 @@ export abstract class TreeFamily extends FamilyReader {
       this.index(child);
     }
   }
+}
+
+/**
+ * A member of an entry written as a flow mapping (`- { id: s2, name: Fix }`): readable, as CEL sees
+ * it, with its written text and style, while the mapping's only writable span is the whole of it
+ * (FBL 4.3), so the member is read-only and a key it lacks takes no insert (FBL 6.2).
+ */
+export function readFlowMember(mapping: TreeValue, name: string): SlotRead {
+  const typed = mapping.flow instanceof Map ? mapping.flow : undefined;
+  if (!typed?.has(name)) return readOnlyAbsent(messages.valueInFlowMapping);
+  const value = typed.get(name);
+  const text = (readFlow(mapping.text, 'text') as CelMap).get(name);
+  const style = (readFlow(mapping.text, 'style') as CelMap).get(name);
+  const collection = value instanceof Map ? 'flowMapping' : Array.isArray(value) ? 'flowSequence' : undefined;
+  const written = new TreeValue('scalar', collection ?? (style === 'double' || style === 'single' ? style : 'plain'), mapping.span, typeof text === 'string' ? text : '', collection ? null : value, collection ? value : undefined, true);
+  return { value, span: mapping.span, present: true, writable: false, reason: messages.valueInFlowMapping, tree: written, wire: typeof text === 'string' ? text : undefined };
 }
 
 export function readMember(mapping: TreeValue, name: string): SlotRead {

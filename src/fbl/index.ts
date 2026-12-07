@@ -1,5 +1,5 @@
 // The plug-in's FBL implementation: a host of FBL 0.6 for the yaml, json, xml, lines and blocks
-// families (etalii.adp specs 009 and 027; docs/fbl.md). It takes an FBL document and a body as bytes, reads
+// families, and of FBL 0.7's bullets family (etalii.adp specs 009 and 027; docs/fbl.md). It takes an FBL document and a body as bytes, reads
 // the body into elements, relations and findings, plans every change as FBL's splices, keeps a
 // history with exact undo and drift refusal, and reads and writes the .adp registration. Offsets
 // are UTF-8 byte offsets, a byte-order mark included. Nothing here names a tool type or a binding,
@@ -11,7 +11,12 @@ export { applyEdit, inverseOf } from './splice';
 export type { Edit, FblSplice, SpliceOperation } from './splice';
 export { findingCodes } from './finding';
 export type { Finding, FindingSeverity, SourceLocation } from './finding';
-export { FblModel } from './model';
+export { documentIdAttribute, FblModel } from './model';
+export { base36, alphabetOf, nanoid, nanoidAlphabet } from './links/ids';
+export { cachedName, linkText, linkToDocument, linkToElement, parseLink } from './links/link';
+export type { ElementPart, Link } from './links/link';
+export { attributeOf, fileNameOf, linkCodes, LinkWorkspace } from './links/workspace';
+export type { Backlink, HeldLink, IndexedDocument, IndexedElement, LinkFinding, Resolution, Resolved } from './links/workspace';
 export type { FblElement, FblOptions, FblView, IdRequest } from './model';
 export type { ChangePosition, ModelChange } from './planning/modelChange';
 export type { PlanResult } from './planning/plan';
@@ -27,17 +32,21 @@ export type { TextLine } from './text/bodyText';
 
 // ---- bodies (FBL 4 to 7) ----
 export { OpenBody } from './history/openBody';
-export { driftRedo, driftUndo } from './history/splicedFile';
+export { driftEdit, driftRedo, driftUndo } from './history/splicedFile';
 export type { UndoResult } from './history/splicedFile';
 
 // ---- registrations (FBL 8) ----
 export { RegistrationDocument } from './registration/registrationDocument';
 export type { Position, RegistrationBlock, RegistrationEntry, RegistrationHeader } from './registration/registrationDocument';
 export { OpenRegistration } from './registration/openRegistration';
+export type { BlockMember } from './registration/declaredBlockWriter';
+export { createRegistration } from './registration/registrationCreation';
+export type { RegistrationCreationResult } from './registration/registrationCreation';
 
 // ---- files ----
 export type { FblFiles } from './files/fblFiles';
 export { nodeFiles } from './files/nodeFiles';
+export { memoryFiles } from './files/memoryFiles';
 export { locateBody } from './registration/bodyLocator';
 export type { BodyLocation } from './registration/bodyLocator';
 export { LegacySidecar } from './registration/legacySidecar';
@@ -47,6 +56,7 @@ export { bare, candidates, readings, suggests, suggestsReading } from './routing
 export { markerMatches } from './routing/markerEvaluator';
 export { globMatches } from './routing/glob';
 export { folderFiles, recogniseFolder } from './routing/folderSubject';
+export { readFolder } from './routing/folderReading';
 export type { FolderFile } from './routing/folderSubject';
 export { produceTemplate, replacePlaceholders, templateKey } from './routing/templateWriter';
 
