@@ -92,6 +92,7 @@ export const messages = {
   bindingReader: 'A binding has a reader.',
   readerKind: 'The reader is "declared" or a plugin.',
   bodyKind: 'A body\'s kind is "file" or "folder".',
+  bodyStream: 'A body\'s stream is "first" or "documents", and only a body of the yaml family has one.',
   ruleNameTwice: (name: string) => `The rule name '${name}' is used twice.`,
   ruleName: (name: string) => `'${name}' is not a valid rule name.`,
   atOrLine: 'A rule has exactly one of \'at\' and \'line\'.',
@@ -104,6 +105,11 @@ export const messages = {
   sharedClaim: 'A shared claim has a marker or is registrationOnly.',
   oneBare: 'At most one reading is bare.',
   noRule: (name: string) => `No rule is named '${name}'.`,
+  sectionNameTwice: (name: string) => `The section name '${name}' is used twice.`,
+  declaredBlockObject: 'A declared block is an object.',
+  declaredBlockName: (name: string) => `'${name}' cannot name a declared block: it is a Name, and neither layout nor identities (FBL 8.1).`,
+  declaredBlockOrder: 'A block\'s order is "ordinal" or "kept".',
+  declaredBlockKeys: 'A block\'s keys are "names" or "ids".',
   // This host: the checks of FBL 5.2 and 5.7 that standalone's loader does not make.
   scalarReadingFamily: (name: string) => `'${name}' says what a slot reads from a yaml or json scalar; this family reads text and nothing else (FBL §5.2).`,
   scalarReadingSlot: (name: string) => `'${name}' is not given on a value or a capture slot (FBL §5.2).`,
@@ -123,6 +129,8 @@ export const messages = {
   headerMismatch: (mark: string) => `The body does not carry the binding's header mark (${mark}); it is read anyway.`,
   entryUnreadable: (reason: string) => `This entry cannot be read: ${reason}`,
   mistyped: (attribute: string, type: string) => `'${attribute}' is not a ${type}.`,
+  /** The reason of an entry whose rule's type the tool type's specification maps as unreadable (FBL 0.7 4.8, DESL 5.2). */
+  unreadableType: 'it is in no form this file\'s entries are written in.',
   // This host: FBL 7.4's fbl.unconverted-value, which standalone does not report.
   unconvertedValue: (attribute: string, text: string, type: string) => `'${text}' is not a ${type}, so '${attribute}' is read as the value its binding falls back to; the file keeps what is written.`,
   unboundKey: (kind: string, name: string) => `The ${kind} '${name}' is not one this file's binding reads; it is kept as it is.`,
@@ -142,6 +150,7 @@ export const messages = {
   entryHasNoSlot: (family: string, slot: string) => `A ${family} entry has no ${slot}.`,
   valueViaAlias: 'The value is reached through an alias, so it is read-only.',
   valueIsCollection: 'The value is a block collection, which a slot does not write.',
+  valueInFlowMapping: 'The value stands in a flow mapping, which is written only as a whole, so it is read-only here.',
   valueViaMerge: 'The value is reached through a merge key, so it is read-only.',
 
   // ---- the yaml family (FBL 4.3) ----
@@ -157,11 +166,17 @@ export const messages = {
   yamlFlowQuotedNotClosed: 'A quoted scalar in a flow collection is never closed.',
   yamlNotWellFormed: (detail: string) => `The body is not well-formed YAML: ${detail}`,
   yamlDuplicateKey: (name: string) => `The key '${name}' appears again in this mapping; only the first is read.`,
+  keepsNoDocumentId: 'This file keeps no document id.',
+  emptyDocumentId: 'A document id is not empty.',
   yamlNoMapping: (binding: string, key: string) => `The ${binding} file has no mapping to write '${key}' in.`,
   yamlNoKeys: (type: string) => `A new ${type} would have no keys to write.`,
   yamlNotAList: (selector: string, type: string) => `The ${selector} of this file is not a list a ${type} can be added to.`,
   yamlNoContainer: (container: string) => `The file has no ${container} to add to.`,
   yamlNoPlace: (name: string) => `The file has no place to create ${name} in.`,
+  memberNeedsKey: (type: string) => `A new ${type} needs a key.`,
+  memberKeyTaken: (type: string, key: string) => `A ${type} named '${key}' is already there.`,
+  flowMappingTakesNoInsert: (name: string) => `The ${name} are written as a flow mapping, which takes no insert.`,
+  notAMapping: (selector: string, type: string) => `The ${selector} of this file is not a mapping a ${type} can be added to.`,
   noPlaceToCreate: (binding: string, child: string) => `The ${binding} file has no place to create ${child} in.`,
   wholeFile: (binding: string) => `The whole ${binding} file cannot be removed.`,
 
@@ -225,12 +240,16 @@ export const messages = {
   noEmit: (type: string) => `The binding gives no form to write a new ${type} in.`,
   noBlock: (type: string) => `The file has no block to add the ${type} to.`,
   cannotPlace: (family: string, place: string) => `A ${family} body cannot place a new entry '${place}'.`,
+  statementHasNoContinuation: 'A statement has no continuation.',
+  noSection: (type: string) => `The file has no section to add the ${type} to.`,
 
   // ---- planning (FBL 6) ----
   neverWritten: 'The file could not be read, so it is never written.',
   readOnlyFile: 'This file is read-only.',
   registrationEdit: 'Placements and stored ids are edits of the registration, not of the body.',
   noSuchElement: (id: string) => `The model has no element or relation '${id}'.`,
+  // This host: FBL 6.4 refuses a transaction whose changes cannot be planned together, which standalone does not check.
+  changesOverlap: 'Two changes of this edit rewrite the same text, so they cannot be made together.',
   ruleReadOnly: (type: string, gesture: string) => `A ${type} cannot be ${gesture} in this file.`,
   attributeNotKept: (type: string, attribute: string) => `A ${type} keeps no '${attribute}' in this file.`,
   attributeNotChanged: (attribute: string, type: string) => `The ${attribute} of a ${type} cannot be changed in this file.`,
@@ -252,6 +271,7 @@ export const messages = {
   cannotAddAtPosition: (type: string) => `This file's binding cannot add a ${type} at a position; only a persistence plugin can.`,
   cannotBeMoved: (type: string) => `A ${type} cannot be moved in this file.`,
   cannotMoveToAnotherParent: (type: string) => `This file's binding cannot move a ${type} to another parent; only a persistence plugin can.`,
+  cannotMoveIntoItself: (type: string) => `A ${type} cannot be moved into itself.`,
   // This host: a position that names a sibling the element does not have (FBL 11.2).
   noSuchSibling: (id: string, type: string) => `'${id}' is not among the siblings of this ${type}.`,
 
@@ -261,6 +281,8 @@ export const messages = {
   driftRedo: 'The file has changed since this edit was undone, so it cannot be redone.',
   nothingToUndo: 'There is nothing to undo.',
   nothingToRedo: 'There is nothing to redo.',
+  /** FBL 0.7 7.2's sentence for an edit refused because the file changed after it was read, before the edit was applied. */
+  driftEdit: 'The file has changed since this edit was made, so it was not written.',
   unreadableNeverWritten: 'An unreadable body is never written (FBL §7.5).',
   readOnlyNeverWritten: 'A read-only body is never written (FBL §3.4).',
 
@@ -268,7 +290,25 @@ export const messages = {
   unknownHeader: (key: string) => `The header '${key}' is neither FBL's nor the binding's; it is kept as it is.`,
   staleLayoutEntry: (key: string) => `The layout keeps a position for '${key}', which the file no longer has; it is removed at the next save of the registration.`,
   ephemeralPosition: (id: string) => `The position of '${id}' is kept for this session only, because its id changes whenever the file is edited.`,
-  registrationChange: 'A registration is changed only by placing elements and storing ids.',
+  registrationChange: 'A registration is changed only by placing elements, storing ids and writing settings.',
+  unknownBlock: (name: string) => `The block '${name}' is neither FBL's nor the binding's; it is kept as it is.`,
+  staleBlockEntry: (block: string, key: string) => `The block '${block}' keeps an entry for '${key}', which the file no longer has; it is removed at the next save of the registration.`,
+  undeclaredBlock: (block: string) => `The binding declares no block '${block}'.`,
+  blockNotMoved: (block: string) => `The entries of '${block}' stand in the order of their keys, so none is moved.`,
+  noBlockEntry: (block: string, key: string) => `The block '${block}' has no entry '${key}'.`,
+  blockEntryExists: (block: string, key: string) => `The block '${block}' has an entry '${key}' already.`,
+  noBlockEntryToRename: (block: string, key: string) => `The block '${block}' has no entry '${key}' to rename.`,
+  newBlockEntryValue: (block: string) => `A new entry of '${block}' needs a value.`,
+  positionNoEntry: (key: string) => `The position names '${key}', which is no entry of the block.`,
+  settingValueEmpty: 'A setting\'s value cannot be empty.',
+  settingValueColon: 'A setting\'s value cannot hold \': \'.',
+  settingValueLine: 'A setting\'s value is one line.',
+  settingKeyEmpty: 'A setting\'s key cannot be empty.',
+  settingKeyLine: 'A setting\'s key is one line.',
+  // This host: FBL 0.7 8.5 keeps no ephemeral id as a key of a block keyed by ids, which standalone does not check.
+  ephemeralBlockKey: (block: string, key: string) => `The block '${block}' keeps no entry for '${key}', because its id changes whenever the file is edited.`,
+  registrationNotCreated: (body: string) => `'${body}' has no registration, and its tool type keeps its view data only in one, so the change cannot be kept.`,
+  registrationNameTaken: (registration: string, body: string) => `'${registration}' exists and is no registration of '${body}', so none is created beside it.`,
   bodyAbsolute: 'The registration\'s body is an absolute path, which is never followed.',
   bodyOutside: 'The registration\'s body is outside the workspace, so it is not opened without the user\'s consent.',
   bodyThroughLink: 'The registration\'s body is reached through a link, which is not followed without the user\'s consent.',

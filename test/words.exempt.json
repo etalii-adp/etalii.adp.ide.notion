@@ -19,6 +19,7 @@
     { "name": "row", "use": "disl", "reason": "a value of FormItem.kind in disl.schema.json" },
     { "name": "rowPacked", "use": "disl", "reason": "a property of LayoutConfig in disl.schema.json" },
     { "name": "rows", "use": "disl", "reason": "a property of LayoutConfig in disl.schema.json" },
+    { "name": "notes", "use": "library", "in": "src/fbl/", "reason": "the text of a bullet's continuation lines in the copied FBL library's bullets family" },
     { "name": "segment", "use": "library", "in": "src/fbl/", "reason": "a path or selector segment in the copied FBL library" },
     { "name": "spread", "use": "disl", "reason": "a value of NeighbourBounds.absent in disl.schema.json" },
     { "name": "start", "use": "disl", "reason": "a property of Axis in disl.schema.json" },
